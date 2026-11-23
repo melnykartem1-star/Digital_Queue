@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="${queue.title}">Деталі черги</title>
+</head>
+<body>
+<nav>
+    <a th:href="@{/queues}">← Назад до черг</a> | <a th:href="@{/users}">Користувачі</a>
+</nav>
+<hr>
+
+<h1 th:text="${queue.title}">Назва черги</h1>
+<p>
+    <b>Власник:</b> <span th:text="${queue.ownerName}"></span> |
+    <b>Статус:</b> <span th:text="${queue.isClosed ? 'Закрита' : 'Відкрита'}"></span> |
+    <b>Всього людей:</b> <span th:text="${queue.totalParticipants}"></span>
+</p>
+
+<p th:if="${successMessage}" th:text="${successMessage}" style="color: green;"></p>
+<p th:if="${errorMessage}" th:text="${errorMessage}" style="color: red;"></p>
+
+<hr>
+<h3>Дії</h3>
+
+<!-- Записатися в чергу -->
+<form th:action="@{/queues/{id}/join(id=${queue.id})}" method="post" style="margin-bottom: 10px;">
+    <select name="userId">
+        <option value="">-- Хто записується --</option>
+        <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
+    </select>
+    <button type="submit">Зайняти місце</button>
+</form>
+
+<!-- Викликати наступного (власник) -->
+<form th:action="@{/queues/{id}/next(id=${queue.id})}" method="post" style="margin-bottom: 10px;">
+    <select name="userId">
+        <option value="">-- Дія від імені (власник) --</option>
+        <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
+    </select>
+    <button type="submit">Викликати наступного</button>
+</form>
+
+<!-- Перейменувати чергу (власник) -->
+<form th:action="@{/queues/{id}/update(id=${queue.id})}" method="post" style="margin-bottom: 10px;">
+    <select name="userId">
+        <option value="">-- Дія від імені (власник) --</option>
+        <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
+    </select>
+    <input type="text" name="title" placeholder="Нова назва" required>
+    <button type="submit">Перейменувати</button>
+</form>
+
+<!-- Закрити / Видалити чергу (власник) -->
+<form th:action="@{/queues/{id}/close(id=${queue.id})}" method="post" style="display: inline;">
+    <select name="userId">
+        <option value="">-- Власник --</option>
+        <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
+    </select>
+    <button type="submit">Закрити чергу</button>
+</form>
+
+<form th:action="@{/queues/{id}/delete(id=${queue.id})}" method="post" style="display: inline;">
+    <select name="userId">
+        <option value="">-- Власник --</option>
+        <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
+    </select>
+    <button type="submit">Видалити чергу</button>
+</form>
+
+<hr>
+<h3>Учасники в черзі</h3>
+<table border="1" cellpadding="6">
+    <thead>
+    <tr>
+        <th>Талон №</th>
+        <th>Ім'я учасника</th>
+        <th>Людей попереду</th>
+        <th>Вийти / Видалити</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="p : ${participants}">
+        <td th:text="${p.position}"></td>
+        <td th:text="${p.userName}"></td>
+        <td th:text="${p.peopleAhead}"></td>
+        <td>
+            <form th:action="@{/queues/{qId}/places/{pId}/remove(qId=${queue.id}, pId=${p.id})}" method="post">
+                <select name="userId">
+                    <option value="">-- Хто видаляє --</option>
+                    <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
+                </select>
+                <button type="submit">Видалити</button>
+            </form>
+        </td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

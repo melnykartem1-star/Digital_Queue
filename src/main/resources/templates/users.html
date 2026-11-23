@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Користувачі</title>
+</head>
+<body>
+<nav>
+    <a th:href="@{/queues}">Черги</a> | <a th:href="@{/users}">Користувачі</a>
+</nav>
+<hr>
+
+<h1>Користувачі</h1>
+
+<p th:if="${successMessage}" th:text="${successMessage}" style="color: green;"></p>
+<p th:if="${errorMessage}" th:text="${errorMessage}" style="color: red;"></p>
+
+<h3>Створити користувача</h3>
+<form th:action="@{/users}" method="post">
+    <input type="text" name="name" placeholder="Ім'я користувача" required>
+    <button type="submit">Додати</button>
+</form>
+
+<h3>Список користувачів</h3>
+<table border="1" cellpadding="6">
+    <thead>
+    <tr>
+        <th>ID</th>
+        <th>Ім'я</th>
+        <th>Оновити ім'я</th>
+        <th>Видалити</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="user : ${users}">
+        <td th:text="${user.id}"></td>
+        <td th:text="${user.name}"></td>
+        <td>
+            <form th:action="@{/users/{id}/update(id=${user.id})}" method="post">
+                <input type="text" name="name" placeholder="Нове ім'я" required>
+                <button type="submit">Зберегти</button>
+            </form>
+        </td>
+        <td>
+            <form th:action="@{/users/{id}/delete(id=${user.id})}" method="post">
+                <button type="submit">Видалити</button>
+            </form>
+        </td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

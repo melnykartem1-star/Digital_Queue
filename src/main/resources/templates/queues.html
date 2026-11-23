@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Електронна черга</title>
+</head>
+<body>
+<nav>
+    <a th:href="@{/queues}">Черги</a> | <a th:href="@{/users}">Користувачі</a>
+</nav>
+<hr>
+
+<h1>Активні черги</h1>
+
+<p th:if="${successMessage}" th:text="${successMessage}" style="color: green;"></p>
+<p th:if="${errorMessage}" th:text="${errorMessage}" style="color: red;"></p>
+
+<h3>Створити чергу</h3>
+<form th:action="@{/queues}" method="post">
+    <select name="userId">
+        <option value="">-- Оберіть власника --</option>
+        <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
+    </select>
+    <input type="text" name="title" placeholder="Назва черги" required>
+    <button type="submit">Створити</button>
+</form>
+
+<h3>Список черг</h3>
+<table border="1" cellpadding="6">
+    <thead>
+    <tr>
+        <th>ID</th>
+        <th>Назва</th>
+        <th>Власник</th>
+        <th>Учасників</th>
+        <th>Статус</th>
+        <th>Дія</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="q : ${queues}">
+        <td th:text="${q.id}"></td>
+        <td th:text="${q.title}"></td>
+        <td th:text="${q.ownerName}"></td>
+        <td th:text="${q.totalParticipants}"></td>
+        <td th:text="${q.isClosed ? 'Закрита' : 'Відкрита'}"></td>
+        <td><a th:href="@{/queues/{id}(id=${q.id})}">Відкрити</a></td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>
