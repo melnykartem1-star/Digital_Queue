@@ -13,7 +13,10 @@
 <h1 th:text="${queue.title}">Назва черги</h1>
 <p>
     <b>Власник:</b> <span th:text="${queue.ownerName}"></span> |
-    <b>Статус:</b> <span th:text="${queue.isClosed ? 'Закрита' : 'Відкрита'}"></span> |
+    <b>Статус:</b>
+    <span th:switch="${queue.isClosed}">
+    <span th:case="true" style="color: red;">Закрита</span>
+    <span th:case="false" style="color: green;">Відкрита</span></span>
     <b>Всього людей:</b> <span th:text="${queue.totalParticipants}"></span>
 </p>
 
@@ -23,7 +26,6 @@
 <hr>
 <h3>Дії</h3>
 
-<!-- Записатися в чергу -->
 <form th:action="@{/queues/{id}/join(id=${queue.id})}" method="post" style="margin-bottom: 10px;">
     <select name="userId">
         <option value="">-- Хто записується --</option>
@@ -32,7 +34,6 @@
     <button type="submit">Зайняти місце</button>
 </form>
 
-<!-- Викликати наступного (власник) -->
 <form th:action="@{/queues/{id}/next(id=${queue.id})}" method="post" style="margin-bottom: 10px;">
     <select name="userId">
         <option value="">-- Дія від імені (власник) --</option>
@@ -41,7 +42,6 @@
     <button type="submit">Викликати наступного</button>
 </form>
 
-<!-- Перейменувати чергу (власник) -->
 <form th:action="@{/queues/{id}/update(id=${queue.id})}" method="post" style="margin-bottom: 10px;">
     <select name="userId">
         <option value="">-- Дія від імені (власник) --</option>
@@ -51,7 +51,6 @@
     <button type="submit">Перейменувати</button>
 </form>
 
-<!-- Закрити / Видалити чергу (власник) -->
 <form th:action="@{/queues/{id}/close(id=${queue.id})}" method="post" style="display: inline;">
     <select name="userId">
         <option value="">-- Власник --</option>
@@ -70,7 +69,10 @@
 
 <hr>
 <h3>Учасники в черзі</h3>
-<table border="1" cellpadding="6">
+
+<p th:if="${#lists.isEmpty(participants)}">У черзі наразі немає учасників.</p>
+
+<table th:unless="${#lists.isEmpty(participants)}" border="1" cellpadding="6">
     <thead>
     <tr>
         <th>Талон №</th>
@@ -83,9 +85,13 @@
     <tr th:each="p : ${participants}">
         <td th:text="${p.position}"></td>
         <td th:text="${p.userName}"></td>
-        <td th:text="${p.peopleAhead}"></td>
+        <td th:switch="${p.peopleAhead}">
+            <span th:case="0" style="color: green; font-weight: bold;">Ви наступний (0)</span>
+            <span th:case="1">1 людина попереду</span>
+            <span th:case="*" th:text="${p.peopleAhead} + ' людей попереду'"></span>
+        </td>
         <td>
-            <form th:action="@{/queues/{qId}/places/{pId}/remove(qId=${queue.id}, pId=${p.id})}" method="post">
+            <form th:action="@{/queues/{queueId}/places/{placeId}/remove(queueId=${queue.id}, placeId=${p.id})}" method="post">
                 <select name="userId">
                     <option value="">-- Хто видаляє --</option>
                     <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>

@@ -22,7 +22,10 @@
 </form>
 
 <h3>Список користувачів</h3>
-<table border="1" cellpadding="6">
+
+<p th:if="${#lists.isEmpty(users)}">Список користувачів порожній.</p>
+
+<table th:unless="${#lists.isEmpty(users)}" border="1" cellpadding="6">
     <thead>
     <tr>
         <th>ID</th>

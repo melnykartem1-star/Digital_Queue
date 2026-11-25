@@ -26,7 +26,10 @@
 </form>
 
 <h3>Список черг</h3>
-<table border="1" cellpadding="6">
+
+<p th:if="${#lists.isEmpty(queues)}">Активних черг наразі немає.</p>
+
+<table th:unless="${#lists.isEmpty(queues)}" border="1" cellpadding="6">
     <thead>
     <tr>
         <th>ID</th>
@@ -43,7 +46,11 @@
         <td th:text="${q.title}"></td>
         <td th:text="${q.ownerName}"></td>
         <td th:text="${q.totalParticipants}"></td>
-        <td th:text="${q.isClosed ? 'Закрита' : 'Відкрита'}"></td>
+        <td th:switch="${q.isClosed}">
+            <span th:case="true" style="color: red; font-weight: bold;">Закрита</span>
+            <span th:case="false" style="color: green; font-weight: bold;">Відкрита</span>
+            <span th:case="*">Невідомо</span>
+        </td>
         <td><a th:href="@{/queues/{id}(id=${q.id})}">Відкрити</a></td>
     </tr>
     </tbody>
