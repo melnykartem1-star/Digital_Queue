@@ -1,7 +1,7 @@
 package com.example.digital_queue.mapper;
 
-import com.example.digital_queue.dto.UserRequest;
-import com.example.digital_queue.dto.UserResponse;
+import com.example.digital_queue.dto.user.UserRequest;
+import com.example.digital_queue.dto.user.UserResponse;
 import com.example.digital_queue.entity.User;
 import org.springframework.stereotype.Component;
 

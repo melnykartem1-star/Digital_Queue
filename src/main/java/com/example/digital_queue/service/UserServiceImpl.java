@@ -1,11 +1,10 @@
 package com.example.digital_queue.service;
 
-import com.example.digital_queue.dto.UserRequest;
-import com.example.digital_queue.dto.UserResponse;
+import com.example.digital_queue.dto.user.UserRequest;
+import com.example.digital_queue.dto.user.UserResponse;
 import com.example.digital_queue.entity.User;
 import com.example.digital_queue.exception.NoSuchResourceException;
 import com.example.digital_queue.mapper.UserMapper;
-import com.example.digital_queue.repository.InMemoryUserRepository;
 import com.example.digital_queue.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +30,18 @@ public class UserServiceImpl implements UserService{
         User user = userMapper.toEntity(userRequest);
         User savedUser = userRepository.save(user);
         return userMapper.toResponse(savedUser);
+    }
+
+    @Override
+    public UserResponse getUserById(Long userId) {
+        if (userId == null) {
+            throw new IllegalArgumentException("ID користувача не може бути порожнім");
+        }
+        User user = userRepository.findById(userId);
+        if (user == null) {
+            throw new NoSuchResourceException("Користувача не знайдено");
+        }
+        return userMapper.toResponse(user);
     }
 
     @Override

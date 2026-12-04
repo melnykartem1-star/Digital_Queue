@@ -1,7 +1,7 @@
 package com.example.digital_queue.service;
 
-import com.example.digital_queue.dto.QueuePlaceRequest;
-import com.example.digital_queue.dto.QueuePlaceResponse;
+import com.example.digital_queue.dto.queue_place.QueuePlaceRequest;
+import com.example.digital_queue.dto.queue_place.QueuePlaceResponse;
 
 import java.util.List;
 
