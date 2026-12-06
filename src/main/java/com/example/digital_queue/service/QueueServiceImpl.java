@@ -22,6 +22,7 @@ import com.github.fge.jsonpatch.JsonPatchException;
 import com.github.fge.jsonpatch.mergepatch.JsonMergePatch;
 import jakarta.validation.ConstraintViolation;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.util.Comparator;
@@ -30,7 +31,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
-public class QueueServiceImpl implements QueueService{
+public class QueueServiceImpl implements QueueService {
 
     private final QueueRepository queueRepository;
     private final UserRepository userRepository;
@@ -39,8 +40,11 @@ public class QueueServiceImpl implements QueueService{
     private final Validator validator;
     private final ObjectMapper patchObjectMapper;
 
-    public QueueServiceImpl(QueueRepository queueRepository, UserRepository userRepository, QueuePlaceRepository queuePlaceRepository, QueueMapper queueMapper, Validator validator
-    ) {
+    public QueueServiceImpl(QueueRepository queueRepository,
+                            UserRepository userRepository,
+                            QueuePlaceRepository queuePlaceRepository,
+                            QueueMapper queueMapper,
+                            Validator validator) {
         this.queueRepository = queueRepository;
         this.userRepository = userRepository;
         this.queuePlaceRepository = queuePlaceRepository;
@@ -61,8 +65,9 @@ public class QueueServiceImpl implements QueueService{
         }
         Queue queue = queueMapper.toEntity(queueRequest);
         queue.setOwnerId(userId);
-        Queue savedQueue = queueRepository.save(queue);
-        return queueMapper.toResponse(savedQueue, owner.getName(), 0);
+        Long generatedId = queueRepository.create(queue);
+        queue.setId(generatedId);
+        return queueMapper.toResponse(queue, owner.getName(), 0);
     }
 
     @Override
@@ -72,9 +77,8 @@ public class QueueServiceImpl implements QueueService{
         }
         Queue oldQueue = getOwnedQueue(userId, queueId);
         oldQueue.setTitle(queueRequest.title());
-        Queue savedQueue = queueRepository.save(oldQueue);
-        return mapToQueueResponse(savedQueue);
-
+        queueRepository.update(oldQueue);
+        return mapToQueueResponse(oldQueue);
     }
 
     @Override
@@ -90,7 +94,7 @@ public class QueueServiceImpl implements QueueService{
 
             QueuePatchRequest patchedDto = patchObjectMapper.treeToValue(patchedNode, QueuePatchRequest.class);
             return applyPatchedDto(queue, patchedDto);
-        } catch (JsonPatchException | IOException  e) {
+        } catch (JsonPatchException | IOException e) {
             throw new IllegalArgumentException("Некоректний формат JSON Patch (RFC 6902): " + e.getMessage());
         }
     }
@@ -126,8 +130,7 @@ public class QueueServiceImpl implements QueueService{
     }
 
     @Override
-    public PageResponse<QueueResponse> getAllActiveQueues(String title, Long ownerId, Boolean isClosed, int page, int size, String sortBy, String direction
-    ) {
+    public PageResponse<QueueResponse> getAllActiveQueues(String title, Long ownerId, Boolean isClosed, int page, int size, String sortBy, String direction) {
         if (page < 0) {
             throw new IllegalArgumentException("Номер сторінки не може бути від'ємним");
         }
@@ -137,11 +140,7 @@ public class QueueServiceImpl implements QueueService{
 
         Comparator<Queue> comparator = resolveComparator(sortBy, direction);
 
-        List<Queue> filtered = queueRepository.findAllActive().stream()
-                .filter(q -> title == null || title.isBlank()
-                        || q.getTitle().toLowerCase().contains(title.toLowerCase()))
-                .filter(q -> ownerId == null || q.getOwnerId().equals(ownerId))
-                .filter(q -> isClosed == null || q.isClosed() == isClosed)
+        List<Queue> filtered = queueRepository.findByFilters(title, ownerId, isClosed).stream()
                 .sorted(comparator)
                 .toList();
 
@@ -166,12 +165,14 @@ public class QueueServiceImpl implements QueueService{
     public void closeQueue(Long userId, Long queueId) {
         Queue queue = getOwnedQueue(userId, queueId);
         queue.setClosed(true);
-        queueRepository.save(queue);
+        queueRepository.update(queue);
     }
 
     @Override
+    @Transactional
     public void deleteQueueById(Long userId, Long queueId) {
         getOwnedQueue(userId, queueId);
+        queuePlaceRepository.deleteAllByQueueId(queueId);
         queueRepository.deleteById(queueId);
     }
 
@@ -230,7 +231,7 @@ public class QueueServiceImpl implements QueueService{
 
         queue.setTitle(patchedDto.getTitle());
         queue.setClosed(patchedDto.getIsClosed());
-        Queue savedQueue = queueRepository.save(queue);
-        return mapToQueueResponse(savedQueue);
+        queueRepository.update(queue);
+        return mapToQueueResponse(queue);
     }
 }

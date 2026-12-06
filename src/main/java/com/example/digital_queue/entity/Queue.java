@@ -22,27 +22,38 @@ public class Queue {
     public Long getId() {
         return id;
     }
-    public Long getOwnerId() {
-        return ownerId;
-    }
+
+    public Long getOwnerId() {return ownerId;}
+
     public String getTitle() {return title;}
+
+    public LocalDateTime getCreatedAt() {return createdAt;}
+
     public boolean isActive() {
         return isActive;
     }
+
     public boolean isClosed() {
         return isClosed;
     }
+
     public void setId(Long id) {
         this.id = id;
     }
+
     public void setActive(boolean active) {
         isActive = active;
     }
+
     public void setClosed(boolean closed) {
         isClosed = closed;
     }
+
     public void setOwnerId(Long ownerId) {this.ownerId = ownerId;}
+
     public void setTitle(String title) {this.title = title;}
+
+    public void setCreatedAt(LocalDateTime createdAt) {this.createdAt = createdAt;}
 
     @Override
     public boolean equals(Object o) {
