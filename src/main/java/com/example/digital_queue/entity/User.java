@@ -20,22 +20,25 @@ public class User {
         return id;
     }
 
-    public String getName() {
-        return name;
-    }
+    public String getName() {return name;}
+
+    public LocalDateTime getCreatedAt() {return createdAt;}
 
     public boolean isActive() {
         return isActive;
     }
+
     public void setActive(boolean active) {
         isActive = active;
     }
-    public void setName(String name) {
-        this.name = name;
-    }
+
+    public void setName(String name) {this.name = name;}
+
     public void setId(Long id) {
         this.id = id;
     }
+
+    public void setCreatedAt(LocalDateTime createdAt) {this.createdAt = createdAt;}
 
     @Override
     public boolean equals(Object o) {

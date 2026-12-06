@@ -14,20 +14,24 @@ import com.example.digital_queue.repository.QueuePlaceRepository;
 import com.example.digital_queue.repository.QueueRepository;
 import com.example.digital_queue.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
 @Service
-public class QueuePlaceServiceImpl implements QueuePlaceService{
+public class QueuePlaceServiceImpl implements QueuePlaceService {
 
     private final QueuePlaceRepository queuePlaceRepository;
     private final QueueRepository queueRepository;
     private final UserRepository userRepository;
     private final QueuePlaceMapper queuePlaceMapper;
 
-    public QueuePlaceServiceImpl(QueuePlaceRepository queuePlaceRepository, QueueRepository queueRepository, UserRepository userRepository, QueuePlaceMapper queuePlaceMapper) {
+    public QueuePlaceServiceImpl(QueuePlaceRepository queuePlaceRepository,
+                                 QueueRepository queueRepository,
+                                 UserRepository userRepository,
+                                 QueuePlaceMapper queuePlaceMapper) {
         this.queuePlaceRepository = queuePlaceRepository;
         this.queueRepository = queueRepository;
         this.userRepository = userRepository;
@@ -35,6 +39,7 @@ public class QueuePlaceServiceImpl implements QueuePlaceService{
     }
 
     @Override
+    @Transactional
     public QueuePlaceResponse joinQueue(QueuePlaceRequest request) {
         if (request == null || request.userId() == null || request.queueId() == null) {
             throw new IllegalArgumentException("ID користувача та черги не можуть бути порожніми");
@@ -67,8 +72,55 @@ public class QueuePlaceServiceImpl implements QueuePlaceService{
                 .orElse(0) + 1;
 
         QueuePlace newPlace = queuePlaceMapper.toEntity(request, nextPosition);
-        QueuePlace savedPlace = queuePlaceRepository.save(newPlace);
-        return queuePlaceMapper.toResponse(savedPlace, user.getName(), queue.getTitle(), peopleAhead);
+        Long generatedId = queuePlaceRepository.create(newPlace);
+        newPlace.setId(generatedId);
+        return queuePlaceMapper.toResponse(newPlace, user.getName(), queue.getTitle(), peopleAhead);
+    }
+
+    @Override
+    @Transactional
+    public List<QueuePlaceResponse> joinQueueBatch(Long queueId, List<Long> userIds) {
+        if (queueId == null || userIds == null || userIds.isEmpty()) {
+            throw new IllegalArgumentException("ID черги та список користувачів не можуть бути порожніми");
+        }
+
+        Queue queue = queueRepository.findById(queueId);
+        if (queue == null) {
+            throw new NoSuchResourceException("Чергу не знайдено");
+        }
+
+        if (queue.isClosed()) {
+            throw new QueueClosedException("Запис у цю чергу вже закрито");
+        }
+
+        List<QueuePlace> currentPlaces = queuePlaceRepository.findAllByQueueId(queueId);
+        int peopleAhead = currentPlaces.size();
+        int nextPosition = currentPlaces.stream()
+                .mapToInt(QueuePlace::getPosition)
+                .max()
+                .orElse(0) + 1;
+
+        List<QueuePlaceResponse> responses = new ArrayList<>();
+
+        for (Long userId : userIds) {
+            if (userId == null) {
+                throw new IllegalArgumentException("ID користувача у списку не може бути null");
+            }
+            User user = userRepository.findById(userId);
+            if (user == null) {
+                throw new NoSuchResourceException("Користувача з ID=" + userId + " не знайдено. Транзакцію скасовано");
+            }
+            if (queuePlaceRepository.findByQueueIdAndUserId(queueId, userId) != null) {
+                throw new AlreadyInQueueException("Користувач з ID=" + userId + " вже стоїть у цій черзі. Транзакцію скасовано");
+            }
+
+            QueuePlace place = new QueuePlace(nextPosition++, userId, queueId);
+            Long generatedId = queuePlaceRepository.create(place);
+            place.setId(generatedId);
+            responses.add(queuePlaceMapper.toResponse(place, user.getName(), queue.getTitle(), peopleAhead++));
+        }
+
+        return responses;
     }
 
     @Override
@@ -94,6 +146,7 @@ public class QueuePlaceServiceImpl implements QueuePlaceService{
     }
 
     @Override
+    @Transactional
     public QueuePlaceResponse callNext(Long ownerId, Long queueId) {
         if (ownerId == null || queueId == null) {
             throw new IllegalArgumentException("ID власника та черги не можуть бути порожніми");
@@ -119,6 +172,7 @@ public class QueuePlaceServiceImpl implements QueuePlaceService{
     }
 
     @Override
+    @Transactional
     public void removeFromQueue(Long actorUserId, Long queueId, Long queuePlaceId) {
         if (actorUserId == null || queueId == null || queuePlaceId == null) {
             throw new IllegalArgumentException("ID користувача, черги та місця не можуть бути порожніми");

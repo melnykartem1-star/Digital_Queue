@@ -21,16 +21,28 @@ public class QueuePlace {
     public Long getId() {
         return id;
     }
+
     public Long getUserId() {
         return userId;
     }
+
     public Long getQueueId() {
         return queueId;
     }
+
+    public LocalDateTime getCreatedAt() {return createdAt;}
+
     public int getPosition() {return position;}
+
     public void setId(Long id) {
         this.id = id;
     }
+
+    public void setUserId(Long userId) {this.userId = userId;}
+
+    public void setCreatedAt(LocalDateTime createdAt) {this.createdAt = createdAt;}
+
+    public void setQueueId(Long queueId) {this.queueId = queueId;}
 
     @Override
     public boolean equals(Object o) {

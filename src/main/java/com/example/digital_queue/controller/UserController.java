@@ -3,7 +3,6 @@ package com.example.digital_queue.controller;
 import com.example.digital_queue.dto.ErrorResponse;
 import com.example.digital_queue.dto.user.UserRequest;
 import com.example.digital_queue.dto.user.UserResponse;
-import com.example.digital_queue.exception.NoSuchResourceException;
 import com.example.digital_queue.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -14,10 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
@@ -35,15 +31,18 @@ public class UserController {
     }
 
     @Operation(
-            summary = "Отримання списку активних користувачів",
-            description = "Повертає повний перелік усіх активних облікових записів користувачів системи, виключаючи видалені записи"
+            summary = "Отримання списку активних користувачів з пошуком за ім'ям",
+            description = "Повертає перелік активних користувачів системи. Якщо передано параметр name, виконує регістронезалежний пошук за підрядком імені в БД"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Список активних користувачів успішно отримано")
     })
     @GetMapping
-    public ResponseEntity<List<UserResponse>> getAllUsers() {
-        return ResponseEntity.ok(userService.getAllActiveUsers());
+    public ResponseEntity<List<UserResponse>> getAllUsers(
+            @Parameter(description = "Фільтр за підрядком в імені користувача", example = "Артем")
+            @RequestParam(required = false) String name
+    ) {
+        return ResponseEntity.ok(userService.searchUsersByName(name));
     }
 
     @Operation(
@@ -67,7 +66,7 @@ public class UserController {
 
     @Operation(
             summary = "Створення нового користувача",
-            description = "Реєструє нового користувача в системі за переданим ім'ям, генерує унікальний ID та повертає створений профіль разом із заголовком Location"
+            description = "Реєструє нового користувача в системі за переданим ім'ям, генерує унікальний ID у БД та повертає створений профіль разом із заголовком Location"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Користувача успішно створено"),
@@ -116,7 +115,7 @@ public class UserController {
 
     @Operation(
             summary = "Видалення користувача",
-            description = "Виконує м'яке видалення користувача за його ідентифікатором, деактивуючи обліковий запис без фізичного видалення з пам'яті"
+            description = "Виконує транзакційне м'яке видалення користувача за його ідентифікатором, прибираючи його з усіх черг та деактивуючи обліковий запис у БД"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Користувача успішно видалено"),

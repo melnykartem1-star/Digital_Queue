@@ -4,6 +4,7 @@ import com.example.digital_queue.dto.*;
 import com.example.digital_queue.dto.queue.QueuePatchRequest;
 import com.example.digital_queue.dto.queue.QueueRequest;
 import com.example.digital_queue.dto.queue.QueueResponse;
+import com.example.digital_queue.dto.queue_place.BatchJoinRequest;
 import com.example.digital_queue.dto.queue_place.QueuePlaceRequest;
 import com.example.digital_queue.dto.queue_place.QueuePlaceResponse;
 import com.example.digital_queue.service.QueuePlaceService;
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -243,7 +245,7 @@ public class QueueController {
 
     @Operation(
             summary = "Видалення електронної черги",
-            description = "Виконує м'яке видалення електронної черги за її ідентифікатором. Операція дозволена виключно власнику черги"
+            description = "Виконує транзакційне м'яке видалення електронної черги за її ідентифікатором із видаленням усіх активних талонів учасників. Операція дозволена виключно власнику черги"
     )
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Чергу успішно видалено"),
@@ -310,6 +312,47 @@ public class QueueController {
                 .buildAndExpand(created.id())
                 .toUri();
         return ResponseEntity.created(location).body(created);
+    }
+
+    @Operation(
+            summary = "Груповий запис користувачів у чергу",
+            description = "Реєструє список користувачів у відкриту чергу в межах єдиної транзакції БД. Якщо хоча б один користувач не існує або вже стоїть у черзі, виконується повний відкат усіх змін"
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Усіх користувачів зі списку успішно додано в чергу"),
+            @ApiResponse(responseCode = "400", description = "Порожній або некоректний список ID користувачів",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Чергу або одного з користувачів не знайдено - транзакцію скасовано",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "Чергу закрито або один із користувачів уже стоїть у черзі - транзакцію скасовано",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @PostMapping("/{id}/places/batch")
+    public ResponseEntity<List<QueuePlaceResponse>> joinQueueBatch(
+            @Parameter(description = "Унікальний ідентифікатор черги", example = "1", required = true)
+            @PathVariable Long id,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "Список ID користувачів для групового додавання в чергу",
+                    required = true,
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = BatchJoinRequest.class),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "Успішний запис",
+                                            value = "{\"userIds\": [5, 6]}"
+                                    ),
+                                    @ExampleObject(
+                                            name = "Помилка з відкатом",
+                                            value = "{\"userIds\": [7, 999]}"
+                                    )
+                            }
+                    )
+            )
+            @Valid @RequestBody BatchJoinRequest request
+    ) {
+        List<QueuePlaceResponse> created = queuePlaceService.joinQueueBatch(id, request.userIds());
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @Operation(

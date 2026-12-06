@@ -4,8 +4,6 @@ import com.example.digital_queue.dto.PageResponse;
 import com.example.digital_queue.dto.queue.QueueRequest;
 import com.example.digital_queue.dto.queue.QueueResponse;
 
-import java.util.List;
-
 public interface QueueService {
     QueueResponse createQueue(Long userId, QueueRequest queueRequest);
     QueueResponse updateQueue(Long userId, Long queueId, QueueRequest queueRequest);

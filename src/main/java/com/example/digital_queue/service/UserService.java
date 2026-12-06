@@ -11,4 +11,5 @@ public interface UserService {
     UserResponse updateUser(Long userId, UserRequest userRequest);
     void deleteUserById(Long userId);
     List<UserResponse> getAllActiveUsers();
+    List<UserResponse> searchUsersByName(String namePart);
 }
