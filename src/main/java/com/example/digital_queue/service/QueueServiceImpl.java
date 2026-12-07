@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class QueueServiceImpl implements QueueService {
 
     private final QueueRepository queueRepository;
@@ -55,33 +56,32 @@ public class QueueServiceImpl implements QueueService {
     }
 
     @Override
+    @Transactional
     public QueueResponse createQueue(Long userId, QueueRequest queueRequest) {
         if (userId == null || queueRequest == null || queueRequest.title() == null || queueRequest.title().isBlank()) {
             throw new IllegalArgumentException("ID користувача та заголовок черги не можуть бути порожніми");
         }
-        User owner = userRepository.findById(userId);
-        if (owner == null) {
-            throw new NoSuchResourceException("Користувача не знайдено");
-        }
-        Queue queue = queueMapper.toEntity(queueRequest);
-        queue.setOwnerId(userId);
-        Long generatedId = queueRepository.create(queue);
-        queue.setId(generatedId);
-        return queueMapper.toResponse(queue, owner.getName(), 0);
+        User owner = userRepository.findByIdAndIsActiveTrue(userId)
+                .orElseThrow(() -> new NoSuchResourceException("Користувача не знайдено"));
+
+        Queue queue = queueMapper.toEntity(queueRequest, owner);
+        Queue saved = queueRepository.save(queue);
+        return queueMapper.toResponse(saved, 0);
     }
 
     @Override
+    @Transactional
     public QueueResponse updateQueue(Long userId, Long queueId, QueueRequest queueRequest) {
         if (queueRequest == null || queueRequest.title() == null || queueRequest.title().isBlank()) {
-            throw new IllegalArgumentException("Заголовок черги не можуть бути порожніми");
+            throw new IllegalArgumentException("Заголовок черги не може бути порожнім");
         }
-        Queue oldQueue = getOwnedQueue(userId, queueId);
-        oldQueue.setTitle(queueRequest.title());
-        queueRepository.update(oldQueue);
-        return mapToQueueResponse(oldQueue);
+        Queue queue = getOwnedQueue(userId, queueId);
+        queue.setTitle(queueRequest.title());
+        return mapToQueueResponse(queueRepository.save(queue));
     }
 
     @Override
+    @Transactional
     public QueueResponse patchQueueWithJsonPatch(Long userId, Long queueId, String patchBody) {
         Queue queue = getOwnedQueue(userId, queueId);
         try {
@@ -100,6 +100,7 @@ public class QueueServiceImpl implements QueueService {
     }
 
     @Override
+    @Transactional
     public QueueResponse patchQueueWithMergePatch(Long userId, Long queueId, String patchBody) {
         Queue queue = getOwnedQueue(userId, queueId);
         try {
@@ -122,10 +123,8 @@ public class QueueServiceImpl implements QueueService {
         if (queueId == null) {
             throw new IllegalArgumentException("ID черги не може бути порожнім");
         }
-        Queue queue = queueRepository.findById(queueId);
-        if (queue == null) {
-            throw new NoSuchResourceException("Чергу не знайдено");
-        }
+        Queue queue = queueRepository.findByIdAndIsActiveTrue(queueId)
+                .orElseThrow(() -> new NoSuchResourceException("Чергу не знайдено"));
         return mapToQueueResponse(queue);
     }
 
@@ -139,8 +138,9 @@ public class QueueServiceImpl implements QueueService {
         }
 
         Comparator<Queue> comparator = resolveComparator(sortBy, direction);
+        String titlePattern = (title == null || title.isBlank()) ? null : "%" + title.trim().toLowerCase() + "%";
 
-        List<Queue> filtered = queueRepository.findByFilters(title, ownerId, isClosed).stream()
+        List<Queue> filtered = queueRepository.findByFilters(titlePattern, ownerId, isClosed).stream()
                 .sorted(comparator)
                 .toList();
 
@@ -162,43 +162,41 @@ public class QueueServiceImpl implements QueueService {
     }
 
     @Override
+    @Transactional
     public void closeQueue(Long userId, Long queueId) {
         Queue queue = getOwnedQueue(userId, queueId);
         queue.setClosed(true);
-        queueRepository.update(queue);
+        queueRepository.save(queue);
     }
 
     @Override
     @Transactional
     public void deleteQueueById(Long userId, Long queueId) {
-        getOwnedQueue(userId, queueId);
+        Queue queue = getOwnedQueue(userId, queueId);
         queuePlaceRepository.deleteAllByQueueId(queueId);
-        queueRepository.deleteById(queueId);
+        queue.setActive(false);
+        queueRepository.save(queue);
     }
 
     private Queue getOwnedQueue(Long userId, Long queueId) {
         if (userId == null || queueId == null) {
             throw new IllegalArgumentException("ID користувача та черги не можуть бути порожніми");
         }
-        User user = userRepository.findById(userId);
-        if (user == null) {
-            throw new NoSuchResourceException("Користувача не знайдено");
-        }
-        Queue queue = queueRepository.findById(queueId);
-        if (queue == null) {
-            throw new NoSuchResourceException("Чергу не знайдено");
-        }
-        if (!queue.getOwnerId().equals(userId)) {
+        userRepository.findByIdAndIsActiveTrue(userId)
+                .orElseThrow(() -> new NoSuchResourceException("Користувача не знайдено"));
+
+        Queue queue = queueRepository.findByIdAndIsActiveTrue(queueId)
+                .orElseThrow(() -> new NoSuchResourceException("Чергу не знайдено"));
+
+        if (!queue.getOwner().getId().equals(userId)) {
             throw new AccessDeniedException("Користувач не має прав на управління чергою");
         }
         return queue;
     }
 
     private QueueResponse mapToQueueResponse(Queue queue) {
-        User owner = userRepository.findById(queue.getOwnerId());
-        String ownerName = (owner != null) ? owner.getName() : "Видалений користувач";
-        int totalParticipants = queuePlaceRepository.findAllByQueueId(queue.getId()).size();
-        return queueMapper.toResponse(queue, ownerName, totalParticipants);
+        int totalParticipants = queuePlaceRepository.countByQueueId(queue.getId());
+        return queueMapper.toResponse(queue, totalParticipants);
     }
 
     private Comparator<Queue> resolveComparator(String sortBy, String direction) {
@@ -231,7 +229,6 @@ public class QueueServiceImpl implements QueueService {
 
         queue.setTitle(patchedDto.getTitle());
         queue.setClosed(patchedDto.getIsClosed());
-        queueRepository.update(queue);
-        return mapToQueueResponse(queue);
+        return mapToQueueResponse(queueRepository.save(queue));
     }
 }

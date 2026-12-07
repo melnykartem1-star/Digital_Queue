@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
+@Transactional(readOnly = true)
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
@@ -29,14 +30,13 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional
     public UserResponse createUser(UserRequest userRequest) {
         if (userRequest == null || userRequest.name() == null || userRequest.name().isBlank()) {
             throw new IllegalArgumentException("Ім'я користувача не може бути порожнім");
         }
-        User user = userMapper.toEntity(userRequest);
-        Long generatedId = userRepository.create(user);
-        user.setId(generatedId);
-        return userMapper.toResponse(user);
+        User saved = userRepository.save(userMapper.toEntity(userRequest));
+        return userMapper.toResponse(saved);
     }
 
     @Override
@@ -44,25 +44,21 @@ public class UserServiceImpl implements UserService {
         if (userId == null) {
             throw new IllegalArgumentException("ID користувача не може бути порожнім");
         }
-        User user = userRepository.findById(userId);
-        if (user == null) {
-            throw new NoSuchResourceException("Користувача не знайдено");
-        }
+        User user = userRepository.findByIdAndIsActiveTrue(userId)
+                .orElseThrow(() -> new NoSuchResourceException("Користувача не знайдено"));
         return userMapper.toResponse(user);
     }
 
     @Override
+    @Transactional
     public UserResponse updateUser(Long userId, UserRequest userRequest) {
         if (userId == null || userRequest == null || userRequest.name() == null || userRequest.name().isBlank()) {
             throw new IllegalArgumentException("Ім'я чи ID користувача не може бути порожнім");
         }
-        User oldUser = userRepository.findById(userId);
-        if (oldUser == null) {
-            throw new NoSuchResourceException("Користувача не знайдено");
-        }
-        oldUser.setName(userRequest.name());
-        userRepository.update(oldUser);
-        return userMapper.toResponse(oldUser);
+        User user = userRepository.findByIdAndIsActiveTrue(userId)
+                .orElseThrow(() -> new NoSuchResourceException("Користувача не знайдено"));
+        user.setName(userRequest.name());
+        return userMapper.toResponse(userRepository.save(user));
     }
 
     @Override
@@ -71,21 +67,18 @@ public class UserServiceImpl implements UserService {
         if (userId == null) {
             throw new IllegalArgumentException("ID користувача не може бути порожнім");
         }
-        User user = userRepository.findById(userId);
-        if (user == null) {
-            throw new NoSuchResourceException("Користувача не знайдено");
-        }
+        User user = userRepository.findByIdAndIsActiveTrue(userId)
+                .orElseThrow(() -> new NoSuchResourceException("Користувача не знайдено"));
         queuePlaceRepository.deleteAllByUserId(userId);
-        userRepository.deleteById(userId);
+        user.setActive(false);
+        userRepository.save(user);
     }
 
     @Override
     public List<UserResponse> getAllActiveUsers() {
-        List<UserResponse> responses = new ArrayList<>();
-        for (User user : userRepository.findAllActive()) {
-            responses.add(userMapper.toResponse(user));
-        }
-        return responses;
+        return userRepository.findAllByIsActiveTrueOrderByIdAsc().stream()
+                .map(userMapper::toResponse)
+                .toList();
     }
 
     @Override
@@ -93,7 +86,7 @@ public class UserServiceImpl implements UserService {
         if (namePart == null || namePart.isBlank()) {
             return getAllActiveUsers();
         }
-        return userRepository.searchByName(namePart).stream()
+        return userRepository.searchActiveByName(namePart.trim()).stream()
                 .map(userMapper::toResponse)
                 .toList();
     }

@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 
 @Service
+@Transactional(readOnly = true)
 public class QueuePlaceServiceImpl implements QueuePlaceService {
 
     private final QueuePlaceRepository queuePlaceRepository;
@@ -45,36 +46,30 @@ public class QueuePlaceServiceImpl implements QueuePlaceService {
             throw new IllegalArgumentException("ID користувача та черги не можуть бути порожніми");
         }
 
-        User user = userRepository.findById(request.userId());
-        if (user == null) {
-            throw new NoSuchResourceException("Користувача не знайдено");
-        }
+        User user = userRepository.findByIdAndIsActiveTrue(request.userId())
+                .orElseThrow(() -> new NoSuchResourceException("Користувача не знайдено"));
 
-        Queue queue = queueRepository.findById(request.queueId());
-        if (queue == null) {
-            throw new NoSuchResourceException("Чергу не знайдено");
-        }
+        Queue queue = queueRepository.findByIdAndIsActiveTrue(request.queueId())
+                .orElseThrow(() -> new NoSuchResourceException("Чергу не знайдено"));
 
         if (queue.isClosed()) {
             throw new QueueClosedException("Запис у цю чергу вже закрито");
         }
 
-        QueuePlace existingPlace = queuePlaceRepository.findByQueueIdAndUserId(request.queueId(), request.userId());
-        if (existingPlace != null) {
+        if (queuePlaceRepository.findByQueueIdAndUserId(request.queueId(), request.userId()).isPresent()) {
             throw new AlreadyInQueueException("Користувач уже стоїть у цій черзі");
         }
 
-        List<QueuePlace> currentPlaces = queuePlaceRepository.findAllByQueueId(request.queueId());
+        List<QueuePlace> currentPlaces = queuePlaceRepository.findAllByQueueIdOrdered(request.queueId());
         int peopleAhead = currentPlaces.size();
         int nextPosition = currentPlaces.stream()
                 .mapToInt(QueuePlace::getPosition)
                 .max()
                 .orElse(0) + 1;
 
-        QueuePlace newPlace = queuePlaceMapper.toEntity(request, nextPosition);
-        Long generatedId = queuePlaceRepository.create(newPlace);
-        newPlace.setId(generatedId);
-        return queuePlaceMapper.toResponse(newPlace, user.getName(), queue.getTitle(), peopleAhead);
+        QueuePlace newPlace = queuePlaceMapper.toEntity(nextPosition, user, queue);
+        QueuePlace saved = queuePlaceRepository.save(newPlace);
+        return queuePlaceMapper.toResponse(saved, peopleAhead);
     }
 
     @Override
@@ -84,16 +79,14 @@ public class QueuePlaceServiceImpl implements QueuePlaceService {
             throw new IllegalArgumentException("ID черги та список користувачів не можуть бути порожніми");
         }
 
-        Queue queue = queueRepository.findById(queueId);
-        if (queue == null) {
-            throw new NoSuchResourceException("Чергу не знайдено");
-        }
+        Queue queue = queueRepository.findByIdAndIsActiveTrue(queueId)
+                .orElseThrow(() -> new NoSuchResourceException("Чергу не знайдено"));
 
         if (queue.isClosed()) {
             throw new QueueClosedException("Запис у цю чергу вже закрито");
         }
 
-        List<QueuePlace> currentPlaces = queuePlaceRepository.findAllByQueueId(queueId);
+        List<QueuePlace> currentPlaces = queuePlaceRepository.findAllByQueueIdOrdered(queueId);
         int peopleAhead = currentPlaces.size();
         int nextPosition = currentPlaces.stream()
                 .mapToInt(QueuePlace::getPosition)
@@ -106,18 +99,16 @@ public class QueuePlaceServiceImpl implements QueuePlaceService {
             if (userId == null) {
                 throw new IllegalArgumentException("ID користувача у списку не може бути null");
             }
-            User user = userRepository.findById(userId);
-            if (user == null) {
-                throw new NoSuchResourceException("Користувача з ID=" + userId + " не знайдено. Транзакцію скасовано");
-            }
-            if (queuePlaceRepository.findByQueueIdAndUserId(queueId, userId) != null) {
+            User user = userRepository.findByIdAndIsActiveTrue(userId)
+                    .orElseThrow(() -> new NoSuchResourceException("Користувача з ID=" + userId + " не знайдено. Транзакцію скасовано"));
+
+            if (queuePlaceRepository.findByQueueIdAndUserId(queueId, userId).isPresent()) {
                 throw new AlreadyInQueueException("Користувач з ID=" + userId + " вже стоїть у цій черзі. Транзакцію скасовано");
             }
 
-            QueuePlace place = new QueuePlace(nextPosition++, userId, queueId);
-            Long generatedId = queuePlaceRepository.create(place);
-            place.setId(generatedId);
-            responses.add(queuePlaceMapper.toResponse(place, user.getName(), queue.getTitle(), peopleAhead++));
+            QueuePlace place = queuePlaceMapper.toEntity(nextPosition++, user, queue);
+            QueuePlace saved = queuePlaceRepository.save(place);
+            responses.add(queuePlaceMapper.toResponse(saved, peopleAhead++));
         }
 
         return responses;
@@ -128,19 +119,14 @@ public class QueuePlaceServiceImpl implements QueuePlaceService {
         if (queueId == null) {
             throw new IllegalArgumentException("ID черги не може бути порожнім");
         }
-        Queue queue = queueRepository.findById(queueId);
-        if (queue == null) {
-            throw new NoSuchResourceException("Чергу не знайдено");
-        }
+        queueRepository.findByIdAndIsActiveTrue(queueId)
+                .orElseThrow(() -> new NoSuchResourceException("Чергу не знайдено"));
 
-        List<QueuePlace> sortedPlaces = queuePlaceRepository.findAllByQueueId(queueId).stream()
-                .sorted(Comparator.comparingInt(QueuePlace::getPosition))
-                .toList();
+        List<QueuePlace> sortedPlaces = queuePlaceRepository.findAllByQueueIdOrdered(queueId);
 
         List<QueuePlaceResponse> responses = new ArrayList<>();
         for (int i = 0; i < sortedPlaces.size(); i++) {
-            QueuePlace place = sortedPlaces.get(i);
-            responses.add(mapToResponse(place, queue.getTitle(), i));
+            responses.add(queuePlaceMapper.toResponse(sortedPlaces.get(i), i));
         }
         return responses;
     }
@@ -151,24 +137,23 @@ public class QueuePlaceServiceImpl implements QueuePlaceService {
         if (ownerId == null || queueId == null) {
             throw new IllegalArgumentException("ID власника та черги не можуть бути порожніми");
         }
-        User owner = userRepository.findById(ownerId);
-        if (owner == null) {
-            throw new NoSuchResourceException("Користувача не знайдено");
-        }
-        Queue queue = queueRepository.findById(queueId);
-        if (queue == null) {
-            throw new NoSuchResourceException("Чергу не знайдено");
-        }
-        if (!queue.getOwnerId().equals(ownerId)) {
+        userRepository.findByIdAndIsActiveTrue(ownerId)
+                .orElseThrow(() -> new NoSuchResourceException("Користувача не знайдено"));
+
+        Queue queue = queueRepository.findByIdAndIsActiveTrue(queueId)
+                .orElseThrow(() -> new NoSuchResourceException("Чергу не знайдено"));
+
+        if (!queue.getOwner().getId().equals(ownerId)) {
             throw new AccessDeniedException("Тільки власник черги може викликати наступного учасника");
         }
 
-        QueuePlace firstPlace = queuePlaceRepository.findAllByQueueId(queueId).stream()
+        QueuePlace firstPlace = queuePlaceRepository.findAllByQueueIdOrdered(queueId).stream()
                 .min(Comparator.comparingInt(QueuePlace::getPosition))
                 .orElseThrow(() -> new NoSuchResourceException("Черга порожня, викликати нікого"));
 
-        queuePlaceRepository.deleteById(firstPlace.getId());
-        return mapToResponse(firstPlace, queue.getTitle(), 0);
+        QueuePlaceResponse response = queuePlaceMapper.toResponse(firstPlace, 0);
+        queuePlaceRepository.delete(firstPlace);
+        return response;
     }
 
     @Override
@@ -177,31 +162,22 @@ public class QueuePlaceServiceImpl implements QueuePlaceService {
         if (actorUserId == null || queueId == null || queuePlaceId == null) {
             throw new IllegalArgumentException("ID користувача, черги та місця не можуть бути порожніми");
         }
-        User actor = userRepository.findById(actorUserId);
-        if (actor == null) {
-            throw new NoSuchResourceException("Користувача не знайдено");
-        }
-        Queue queue = queueRepository.findById(queueId);
-        if (queue == null) {
-            throw new NoSuchResourceException("Чергу не знайдено");
-        }
-        QueuePlace place = queuePlaceRepository.findById(queuePlaceId);
-        if (place == null || !place.getQueueId().equals(queueId)) {
-            throw new NoSuchResourceException("Місце в цій черзі не знайдено");
-        }
+        userRepository.findByIdAndIsActiveTrue(actorUserId)
+                .orElseThrow(() -> new NoSuchResourceException("Користувача не знайдено"));
 
-        boolean isQueueOwner = queue.getOwnerId().equals(actorUserId);
-        boolean isPlaceOwner = place.getUserId().equals(actorUserId);
+        Queue queue = queueRepository.findByIdAndIsActiveTrue(queueId)
+                .orElseThrow(() -> new NoSuchResourceException("Чергу не знайдено"));
+
+        QueuePlace place = queuePlaceRepository.findById(queuePlaceId)
+                .filter(p -> p.getQueue().getId().equals(queueId))
+                .orElseThrow(() -> new NoSuchResourceException("Місце в цій черзі не знайдено"));
+
+        boolean isQueueOwner = queue.getOwner().getId().equals(actorUserId);
+        boolean isPlaceOwner = place.getUser().getId().equals(actorUserId);
         if (!isQueueOwner && !isPlaceOwner) {
             throw new AccessDeniedException("Ви можете видалити тільки власне місце або керувати своєю чергою");
         }
 
-        queuePlaceRepository.deleteById(queuePlaceId);
-    }
-
-    private QueuePlaceResponse mapToResponse(QueuePlace place, String queueTitle, int peopleAhead) {
-        User user = userRepository.findById(place.getUserId());
-        String userName = (user != null) ? user.getName() : "Видалений користувач";
-        return queuePlaceMapper.toResponse(place, userName, queueTitle, peopleAhead);
+        queuePlaceRepository.delete(place);
     }
 }

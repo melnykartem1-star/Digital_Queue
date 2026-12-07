@@ -192,6 +192,17 @@ public class QueueController {
         return ResponseEntity.ok(queueService.patchQueueWithJsonPatch(userId, id, patchBody));
     }
 
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Чергу успішно частково оновлено"),
+            @ApiResponse(responseCode = "400", description = "Некоректний синтаксис патчу або порушення правил валідації",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "Користувач не є власником черги",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Користувача або чергу не знайдено",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "415", description = "Непідтримуваний заголовок Content-Type",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    })
     @Operation(
             summary = "Часткове оновлення черги (RFC 7386 — JSON Merge Patch)",
             description = "Виконує часткове оновлення полів title та isClosed електронної черги шляхом злиття переданого JSON-об'єкта з поточним станом ресурсу (RFC 7386). Доступно лише власнику черги"
